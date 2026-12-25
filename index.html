@@ -6485,6 +6485,12 @@ html.ct-intro-wait::before{ content:""; position:fixed; inset:0; z-index:2147482
             <div class="ctl-seg" data-pref="shine"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
           <div class="pf-start"><div><b>Flip tiles</b><span>Off: tapping a game or Lab tool opens it right away</span></div>
             <div class="ctl-seg" data-pref="flip"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+          <div class="pf-start"><div><b>Hologram on hover</b><span>The home hologram bounces and breaks apart into whatever you point at</span></div>
+            <div class="ctl-seg" data-pref="holo"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+          <div class="pf-start"><div><b>Buzzer screen</b><span>The full-screen flash when Shot Clock or 10 Hints ends</span></div>
+            <div class="ctl-seg" data-pref="buzz"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+          <div class="pf-start"><div><b>Shot Clock hoop</b><span>The hoop, net and flying ball. Off: just the initials</span></div>
+            <div class="ctl-seg" data-pref="hoop"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
           <div class="pf-start"><div><b>Guides</b><span>Show how each game and tool works the first time you open it</span></div>
             <div class="ctl-seg"><button onclick="ctGuidesAgain(this)">Show them all again</button></div></div>
           <div class="pf-start pf-acct" id="pfAccount"></div>
@@ -30689,7 +30695,7 @@ html.ct-intro-wait::before{ content:""; position:fixed; inset:0; z-index:2147482
 
   // a right answer drops through the net; a wrong one rattles off the rim
   function scThrow(ok){
-    const box = document.querySelector('#scCourt'); if(!box || !box.animate || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    const box = document.querySelector('#scCourt'); if(document.documentElement.getAttribute('data-hoop') === 'off') return; if(!box || !box.animate || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
     box.querySelectorAll('.sch-shot').forEach(x => x.remove());
     const hoop = box.querySelector('.sch-hoop'), rim = box.querySelector('.rim').getBoundingClientRect(), fm = box.querySelector('.crx-search-row').getBoundingClientRect(), o = box.getBoundingClientRect(), bh = 130;
     const el = document.createElement('div'); el.className = 'sch-shot'; el.innerHTML = '<svg viewBox="-52 -52 104 104"><circle r="50" class="b"/><path d="M-50 0H50M0 -50V50M-36 -35Q-5 0 -36 35M36 -35Q5 0 36 35" class="s"/></svg>'; box.appendChild(el);
@@ -30706,6 +30712,7 @@ html.ct-intro-wait::before{ content:""; position:fixed; inset:0; z-index:2147482
   // time's up: the screen dims to the page's own color, the clock and score sit in the middle, then the result fades in. A tap skips it.
   // end of a round: the screen fills with your theme's color for a second and a half, then the result fades in. A tap skips it.
   function ctBuzz(word, big, sub){
+    if(document.documentElement.getAttribute('data-buzz') === 'off') return;
     document.querySelectorAll('.sch-buzz').forEach(x => x.remove()); const b = document.createElement('div'); if(!b.animate) return;
     const cs = getComputedStyle(document.documentElement), light = document.documentElement.getAttribute('data-mode') === 'light', W = innerWidth, H = innerHeight, fs = Math.max(60, Math.min(W*.2, H*.17)), n = Math.ceil(H/(fs*1.12)), ms = 1500, ac = cs.getPropertyValue('--accent').trim() || '#ee8440';
     b.className = 'sch-buzz'; b.setAttribute('aria-hidden', 'true'); b.style.setProperty('--fs', fs + 'px'); b.style.setProperty('--bz-ac', ac); b.style.setProperty('--bz-bg', `color-mix(in oklab, ${ac} ${light ? 14 : 20}%, ${light ? '#ffffff' : '#07080b'})`); b.style.setProperty('--bz-ink', light ? '#101216' : '#f6f4ee');
@@ -54608,7 +54615,11 @@ const CTGazette = (function(){
 
   async function pbpFor(g){
     if(S.cache[g.id]) return S.cache[g.id];
-    try{ const j = await CTEspn.summary(g.id); const G = CTPbp.parse(j, g.id); const A = CTPbp.analyse(G); return S.cache[g.id] = { G, A, art:(j && j.article) || null, news:(j && j.news && j.news.articles) || [] }; }
+    try{ const j = await CTEspn.summary(g.id); const G = CTPbp.parse(j, g.id); const A = CTPbp.analyse(G); let shots = [], ST = null;
+      try{ [...new Map((j.plays || []).map((p, i) => [String(p.id != null ? p.id : 'i' + i), p])).values()].forEach(p => { if(!p.shootingPlay || /free throw/i.test(((p.type && p.type.text) || '') + ' ' + (p.text || ''))) return; if(!p.scoringPlay && /heave/i.test(((p.type && p.type.text) || '') + ' ' + (p.text || ''))) return; const c = p.coordinate, a = p.participants && p.participants[0] && p.participants[0].athlete && String(p.participants[0].athlete.id), b = a && G.box[a]; if(!b || !c || c.x == null || c.y == null || c.x < -1e6 || c.y < -1e6) return;
+        const s = { who:b.n, t:b.t, x:Math.round((c.x - 25)*10), y:Math.round(c.y*10), made:!!p.scoringPlay, three:/three point|3-pt|3pt/i.test(p.text || '') || p.scoreValue === 3 ? true : (p.scoringPlay && p.scoreValue === 2 ? false : null), per:(p.period && p.period.number) || 0, clock:(p.clock && p.clock.displayValue) || '' }; if(Math.abs(s.x) > 260) return; s.zone = CTShots.zoneOf(s); shots.push(s); }); }catch(e){ shots = []; }
+      try{ ST = CTPbp.stints(G); }catch(e){}
+      return S.cache[g.id] = { G, A, shots, S:ST, art:(j && j.article) || null, news:(j && j.news && j.news.articles) || [] }; }
     catch(e){ return S.cache[g.id] = null; }
   }
 
@@ -56863,7 +56874,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
     const games = u => `<ul>${C.R.map(r => `<li>${a(`https://www.espn.com/nba/${u}/_/gameId/${r.g.id}`, `${I.tname(r.g.away)} at ${I.tname(r.g.home)}, ${r.g.as}-${r.g.hs}`)}</li>`).join('')}</ul>`;
     const noP = C.R.filter(r => !r.A).length;
     const X = { box:['ESPN. Box scores', `${day}. ${got}`, games('boxscore'), 'Every score, player line and team total in this edition.'],
-      pbp:['ESPN. Play-by-play', `${day}. ${got}${noP ? ` Missing for ${noP} game${noP > 1 ? 's' : ''}.` : ''}`, games('playbyplay'), 'Runs, lead changes, crunch time, daggers and play types.'],
+      pbp:['ESPN. Play-by-play', `${day}. ${got}${noP ? ` Missing for ${noP} game${noP > 1 ? 's' : ''}.` : ''}`, games('playbyplay'), 'Runs, lead changes, crunch time, daggers, play types, shot charts and substitutions. Missed end-of-quarter heaves are left off shot charts, the same way the box score leaves them out.'],
       model:['Crunch Time Laboratory. Player Model', `2026-27 season projections${m.built ? `, built ${m.built}` : ''}.${pm && pm.mae ? ` Points miss by ${(+pm.mae).toFixed(2)} a game on average in testing.` : ''}`, '', '"Projected" always means this model\'s points per game for the season, not a guess for one night.'],
       last:['Crunch Time Laboratory. 2025-26 player averages', 'NBA regular season, the numbers the Player Model starts from.', '', 'Every "2025-26" player number.'],
       league:['Crunch Time Laboratory. 2025-26 league averages', 'From team season summaries.', '', 'The comparison column in the team tables.'],
@@ -56877,6 +56888,69 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
       <ol class="gx-bib">${REFS.map(x => { const [t, d, list, use] = X[x]; return `<li><div class="bh">${E(t)}</div><p>${E(d)}${use ? ` <span>${E(use)}</span>` : ''}</p>${list}</li>`; }).join('')}</ol>${turn(k)}</div>`;
   }
 
+  /* ---------- charts on the page: where the shots came from; if a game has no shot spots, who was on the floor; if it has no play-by-play, the box score ---------- */
+  const VZ = { shots:'Shot chart', subs:'Substitutions', box:'Box score' };
+  const vzPref = () => { try{ const v = localStorage.getItem('ct:gz-chart'); return VZ[v] ? v : 'shots'; }catch(e){ return 'shots'; } };
+  const vzHas = r => ({ shots:!!(r.P && r.P.shots && r.P.shots.length), subs:!!(r.P && r.P.S && r.P.S.stints.length && r.P.G.ev.some(e => e.kind === 'sub')), box:true });
+  const vzPick = (r, want) => { const h = vzHas(r); return h[want] ? want : h.shots ? 'shots' : h.subs ? 'subs' : 'box'; };
+  const COURT = '<g class="ct"><rect x="-250" y="-47.5" width="500" height="470"/><rect x="-80" y="-47.5" width="160" height="190"/><circle cx="0" cy="142.5" r="60"/><path d="M-40 0A40 40 0 0 0 40 0M-30 -7.5H30M-220 -47.5V92.5A237.5 237.5 0 0 0 220 92.5V-47.5M-60 422.5A60 60 0 0 1 60 422.5"/><circle cx="0" cy="0" r="7.5"/></g>';
+  const svgCourt = (inner, label, h) => `<svg class="gx-court" viewBox="-253 -50 506 ${h || 475}" role="img" aria-label="${E(label)}">${COURT}${inner}</svg>`;
+  const tally = S => { const z = { p:[0, 0], m:[0, 0], t:[0, 0] }; S.forEach(s => { const k = /3/.test(s.zone) ? 't' : s.zone === 'Mid-range' ? 'm' : 'p'; z[k][1]++; if(s.made) z[k][0]++; }); return z; };
+  function shotFig(S, title, big, note){
+    const z = tally(S), made = S.filter(s => s.made).length, r = big ? 6.5 : 10, d = big ? 5.5 : 8.5, on = S.filter(s => s.y <= 418), far = S.length - on.length;
+    const tip = s => `<title>${E(s.who)}: ${s.made ? 'made' : 'missed'}, ${Math.round(Math.hypot(s.x, s.y)/10)} ft, ${I.perName(s.per)} ${E(s.clock)}</title>`;
+    const pt = on.slice().sort((a, b) => a.made - b.made).map(s => s.made ? `<circle class="mk" cx="${s.x}" cy="${s.y}" r="${r}">${tip(s)}</circle>` : `<path class="ms" d="M${s.x - d} ${s.y - d}l${2*d} ${2*d}m0 ${-2*d}l${-2*d} ${2*d}">${tip(s)}</path>`).join('');
+    return `<figure class="gx-sf${big ? '' : ' sm'}"><figcaption><b>${title}</b><span>${made} of ${S.length}</span></figcaption>${svgCourt(pt, `${title.replace(/<[^>]+>/g, '')}: ${made} of ${S.length} shots made`, Math.min(475, Math.max(352, ...on.map(s => s.y + 64))))}
+      <div class="zs"><span>Paint <b>${z.p[0]}/${z.p[1]}</b></span><span>Mid <b>${z.m[0]}/${z.m[1]}</b></span><span>Threes <b>${z.t[0]}/${z.t[1]}</b></span></div>${far ? `<small>${far} heave${far > 1 ? 's' : ''} from past half court not drawn.</small>` : ''}${note || ''}</figure>`;
+  }
+  const vzKey = '<div class="gx-key"><span><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="mk" r="6.5"/></svg>Made</span><span><svg viewBox="-9 -9 18 18" aria-hidden="true"><path class="ms" d="M-5.5 -5.5l11 11m0 -11l-11 11"/></svg>Missed</span></div>';
+  function subFig(r, t){
+    const { G, S } = r.P, T = G.gameLen, pc = v => (100*v/T).toFixed(2) + '%', ids = [...new Set(S.stints.filter(s => s.t === t).map(s => s.id))].filter(id => G.box[id]);
+    ids.sort((a, b) => (G.box[b].st - G.box[a].st) || G.box[b].min - G.box[a].min);
+    const ends = []; for(let p = 1; p <= G.lastPer; p++) ends.push([p, p <= 4 ? (p - 1)*720 : 2880 + (p - 5)*300, p <= 4 ? 720 : 300]);
+    const lines = ends.slice(1).map(x => `<u style="left:${pc(x[1])}"></u>`).join('');
+    return `<figure class="gx-subs"><figcaption><b>${E(I.tname(t))}</b><span>Min</span><span>+/−</span></figcaption>
+      <div class="row hd"><span></span><div class="tr">${ends.map(x => `<em style="left:${pc(x[1])};width:${pc(x[2])}">${I.perName(x[0])}</em>`).join('')}</div></div>
+      ${ids.map((id, i) => { const b = G.box[id]; return `<div class="row${b.st ? '' : ' bn'}${i && !b.st && G.box[ids[i - 1]].st ? ' cut' : ''}"><span title="${E(b.n)}">${E(b.n.replace(/^(\S)\S*\s+/, '$1. '))}</span><div class="tr">${lines}${S.stints.filter(s => s.id === id && s.end > s.start).map(s => `<i class="${s.inferred ? 'inf' : ''}" style="left:${pc(s.start)};width:${pc(s.end - s.start)}"></i>`).join('')}</div><b>${Math.round(b.min)}</b><b>${b.pm == null ? '–' : b.pm > 0 ? '+' + b.pm : b.pm < 0 ? '−' + -b.pm : '0'}</b></div>`; }).join('')}</figure>`;
+  }
+  function boxFig(g, t){
+    const P = g.box.map(I.row).filter(p => p.team === t && p.min > 0).sort((a, b) => (!!b.starter - !!a.starter) || b.min - a.min), sum = k => P.reduce((a, p) => a + (p[k] || 0), 0);
+    return `<div class="gx-bxs"><table><thead><tr><th>${E(I.tname(t))}</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG</th><th>3PT</th><th>+/−</th></tr></thead><tbody>${P.map(p => `<tr><th>${E(p.name.replace(/^(\S)\S*\s+/, '$1. '))}</th><td>${Math.round(p.min)}</td><td><b>${p.pts}</b></td><td>${p.reb}</td><td>${p.ast}</td><td>${p.fgm}-${p.fga}</td><td>${p.fg3m}-${p.fg3a}</td><td>${p.pm == null ? '–' : p.pm > 0 ? '+' + p.pm : p.pm < 0 ? '−' + -p.pm : '0'}</td></tr>`).join('')}</tbody><tfoot><tr><th>Team</th><td></td><td>${sum('pts')}</td><td>${sum('reb')}</td><td>${sum('ast')}</td><td>${sum('fgm')}-${sum('fga')}</td><td>${sum('fg3m')}-${sum('fg3a')}</td><td></td></tr></tfoot></table></div>`;
+  }
+  // one game's chart. tabs:true lets the reader switch; the choice is remembered for every game page
+  function vizGame(r, want, tabs, title){
+    const g = r.g, has = vzHas(r), v = vzPick(r, want), TT = [g.away, g.home];
+    const body = v === 'shots' ? `<div class="gx-lab2">${TT.map(t => shotFig(r.P.shots.filter(s => s.t === t), E(I.tname(t)), true)).join('')}</div>${vzKey}`
+      : v === 'subs' ? `<div class="gx-lab2">${TT.map(t => subFig(r, t)).join('')}</div><p class="gx-note">Each bar is time on the floor.${r.P.S.stints.some(s => s.inferred) ? ' Striped bars start where the play-by-play shows him playing but no substitution was logged.' : ''}</p>`
+      : `<div class="gx-lab2">${TT.map(t => boxFig(g, t)).join('')}</div>`;
+    const miss = v !== want && !has[want] ? `<p class="gx-note">${want === 'shots' ? 'No shot spots came with this game' : 'No play-by-play came with this game'}, so here is the ${v === 'subs' ? 'substitution chart' : v === 'shots' ? 'shot chart' : 'box score'}.</p>` : '';
+    const seg = tabs ? `<div class="gx-seg" role="group" aria-label="Chart type">${Object.keys(VZ).map(k => `<button type="button" data-gxv="${k}" aria-pressed="${k === v}" ${has[k] ? '' : 'disabled title="Not available for this game"'}>${VZ[k]}</button>`).join('')}</div>` : '';
+    return `<section class="gx-lab gx-viz" data-gid="${g.id}"${tabs ? ' data-tabs="1"' : ''}><header><b>From the Lab</b><span>${title || (v === 'shots' ? 'Every shot' : v === 'subs' ? 'Who played when' : 'Box score')}</span>${refs(v === 'box' ? 'box' : 'pbp')}</header>${seg}${miss}${body}</section>`;
+  }
+  // one player: his shots, else his minutes on the clock, else nothing (his line is already on the page)
+  function vizPlayer(C, p, big){
+    const r = C.R.find(x => x.g.id === p.g.id); if(!r) return ''; const h = vzHas(r), K = LABKEY(p.name);
+    if(h.shots){ const S = r.P.shots.filter(s => LABKEY(s.who) === K); if(S.length) return shotFig(S, big ? E(p.name) : 'His shots', big); }
+    if(h.subs){ const G = r.P.G, id = Object.keys(G.box).find(i => LABKEY(G.box[i].n) === K), st = id ? r.P.S.stints.filter(s => s.id === id) : []; if(st.length) return `<figure class="gx-subs one"><figcaption><b>On the floor</b><span>${Math.round(G.box[id].min)} min</span></figcaption><div class="row"><div class="tr">${[1, 2, 3].map(q => `<u style="left:${(72000*q/G.gameLen).toFixed(1)}%"></u>`).join('')}${st.map(s => `<i style="left:${(100*s.start/G.gameLen).toFixed(1)}%;width:${(100*(s.end - s.start)/G.gameLen).toFixed(1)}%"></i>`).join('')}</div></div></figure>`; }
+    return '';
+  }
+  const N0closest = C => C.N.closest ? vizGame(C.N.closest, 'subs', false, `The closest game: ${E(I.tname(C.N.closest.W))} by ${C.N.closest.m}`) : '';
+  function vizFront(C){
+    const h = C.N.hot[0], r = h && C.R.find(x => x.g.id === h.g.id); if(!r) return ''; const f = vizPlayer(C, h, true), h2 = C.N.hot[1], f2 = f && h2 ? vizPlayer(C, h2, true) : '';
+    if(!f || !/gx-sf/.test(f)) return vizGame(r, 'subs', false, `${E(I.tname(r.W))} and ${E(I.tname(r.L))}: ${vzPick(r, 'subs') === 'subs' ? 'who played when' : 'the box score'}`);
+    return `<section class="gx-lab gx-viz"><header><b>From the Lab</b><span>Where the night's two best got their shots</span>${refs('pbp')}</header><div class="gx-lab2">${f}${f2}</div>${vzKey}</section>`;
+  }
+  // the whole league on one court: bigger = more shots, color = what that zone was worth
+  function vizLeague(C){
+    const S = C.R.flatMap(r => (r.P && r.P.shots) || []), n = C.R.filter(r => vzHas(r).shots).length; if(S.length < 60){ const r = C.N.closest; return r ? vizGame(r, 'subs', false) : ''; }
+    const Z = {}; let tp = 0; S.forEach(s => { const z = Z[s.zone] = Z[s.zone] || { n:0, m:0, p:0 }, v = /3/.test(s.zone) ? 3 : 2; z.n++; if(s.made){ z.m++; z.p += v; tp += v; } }); const av = tp/S.length, R = 17, w = R*Math.sqrt(3), H = new Map();
+    S.filter(s => s.y <= 400).forEach(s => { const j = Math.round((s.y + 40)/(R*1.5)), o = j % 2 ? w/2 : 0, i = Math.round((s.x - o)/w), k = i + '|' + j, c = H.get(k) || { x:i*w + o, y:j*R*1.5 - 40, n:0, z:{} }; c.n++; c.z[s.zone] = (c.z[s.zone] || 0) + 1; H.set(k, c); });
+    const hex = [...H.values()].map(c => { const z = Object.entries(c.z).sort((a, b) => b[1] - a[1])[0][0], q = R*.96*Math.min(1, .38 + Math.sqrt(c.n)*.16); return `<path class="${(d => d > .06 ? 'hi' : d < -.06 ? 'lo' : 'av')(Z[z].p/Z[z].n - av)}" d="M${[0, 1, 2, 3, 4, 5].map(a => `${(c.x + q*Math.sin(a*Math.PI/3)).toFixed(1)} ${(c.y + q*Math.cos(a*Math.PI/3)).toFixed(1)}`).join('L')}Z"/>`; }).join('');
+    const ord = ['Restricted area', 'Paint (non-RA)', 'Mid-range', 'Corner 3', 'Above-break 3'], nm = { 'Restricted area':'At the rim', 'Paint (non-RA)':'Rest of the paint', 'Above-break 3':'Threes above the break', 'Corner 3':'Corner threes' };
+    return `<section class="gx-lab gx-viz"><header><b>From the Lab</b><span>Every shot in the league, on one court</span>${refs('pbp')}</header><div class="gx-lab2"><figure class="gx-sf">${svgCourt(hex, `${S.length} shots from ${n} games`, 400)}<div class="gx-key"><span><i class="hi"></i>Worth more than average</span><span><i class="av"></i>About average</span><span><i class="lo"></i>Worth less</span></div></figure>
+      <div><table><thead><tr><th>Zone</th><th>Made</th><th>Tries</th><th>Pts per shot</th></tr></thead><tbody>${ord.filter(z => Z[z]).map(z => `<tr><th>${nm[z] || z}</th><td>${Z[z].m}</td><td>${Z[z].n}</td><td><b>${(Z[z].p/Z[z].n).toFixed(2)}</b></td></tr>`).join('')}</tbody><tfoot><tr><th>All shots</th><td>${S.filter(s => s.made).length}</td><td>${S.length}</td><td>${av.toFixed(2)}</td></tr></tfoot></table><p>${n} game${n === 1 ? '' : 's'}. Bigger marks mean more shots from that spot. Free throws aren't counted.</p></div></div></section>`;
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#gzBody [data-gxv]'); if(!b || b.disabled || !B.ctx) return; const v = b.dataset.gxv, el = b.closest('.gx-viz'), r = B.ctx.R.find(x => String(x.g.id) === el.dataset.gid); if(!r) return; try{ localStorage.setItem('ct:gz-chart', v); }catch(x){} const t = document.createElement('div'); t.innerHTML = vizGame(r, v, true); const n = t.firstElementChild; el.replaceWith(n); n.querySelector(`[data-gxv="${v}"]`).focus({ preventScroll:true }); });
   function front(C){
     const { date, dates, night, R, N, P } = C, h = N.hot[0];
     const r = h && R.find(x => x.g.id === h.g.id), Ph = r && r.P;
@@ -56912,6 +56986,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
         <aside class="gx-index"><h4>Inside</h4>${ix}</aside>
       </div>
       ${labFront(C)}
+      ${vizFront(C)}
       ${close && close !== r ? `<div class="gx-ribbon"><b>Down to the wire</b> <span>${E(I.tname(close.W))} hold off the ${E(I.tname(close.L))}, ${close.ws}-${close.ls}</span> <i>P.${gp(close.g.id)}</i></div>` : ''}
     </div>`;
   }
@@ -56957,6 +57032,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
           <div class="gx-kick" style="margin:8px 0 4px">Top performers</div>
           <ul class="gx-tops">${tops.map(p => `<li>${av(r.P, p)}<div><b>${E(p.name)}</b> · ${E(p.team)}<br>${p.pts}/${p.reb}/${p.ast} · ${p.fgm}-${p.fga} FG</div></li>`).join('')}</ul></aside>
       </div>
+      ${vizGame(r, vzPref(), true)}
       ${labGame(C, r)}
       <div class="gx-srcs">Story, runs and crunch time ${refs('box', 'pbp')} Pictures ${refs('art')}</div>
       ${turn(k)}
@@ -56967,7 +57043,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
     const card = (p, i, cold) => { const P = (R.find(x => x.g.id === p.g.id) || {}).P, id = idOf(P, p.name);
       return `<div class="gx-card ${cold ? 'cold' : ''}"><div class="top" style="--tc:${tc(p.team)}">${img(id && shot(id), '', p.name)}<span class="rk">${i + 1}</span><span class="gs">${I.f1(p.gs)}</span></div>
         <div class="bd"><span class="tm">${E(I.tname(p.team))}</span><h4>${E(p.name)}</h4>${cold ? `${p.pts} pts on ${p.fgm}-${p.fga} FG, ${p.fg3m}-${p.fg3a} 3PT, ${p.tov} TOV in ${p.min} min` : E(I.line(p))}
-        <div class="vs">Game score ${I.f1(p.gs)} · TS ${I.pct(p.ts)}${p.vs ? ` · ${p.vs.pts >= 0 ? '+' : ''}${I.f1(p.vs.pts)} pts vs his average` : ''}</div>${labCard(C, p)}</div></div>`; };
+        <div class="vs">Game score ${I.f1(p.gs)} · TS ${I.pct(p.ts)}${p.vs ? ` · ${p.vs.pts >= 0 ? '+' : ''}${I.f1(p.vs.pts)} pts vs his average` : ''}</div>${labCard(C, p)}${vizPlayer(C, p, false)}</div></div>`; };
     return `<div class="gx-page">
       ${runner('Hot <i>&amp;</i> Cold', k + 1, C.date)}
       <h2 class="gx-twotone"><span>One night,</span> <span>five stars</span></h2>
@@ -56981,7 +57057,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
   }
   function newsPage(C, k){
     const A = (C.news || []).filter(a => a && a.headline);
-    if(!A.length) return `<div class="gx-page">${runner('Around the <i>League</i>', k + 1, C.date)}<div class="gx-empty">${C.newsLoading ? 'Pulling the wire…' : 'ESPN\'s news wire couldn\'t be reached right now.'}${C.newsLoading ? '' : '<br><button data-gxre="news">Try again</button>'}</div>${labPower(C)}${turn(k)}</div>`;
+    if(!A.length) return `<div class="gx-page">${runner('Around the <i>League</i>', k + 1, C.date)}<div class="gx-empty">${C.newsLoading ? 'Pulling the wire…' : 'ESPN\'s news wire couldn\'t be reached right now.'}${C.newsLoading ? '' : '<br><button data-gxre="news">Try again</button>'}</div>${labPower(C)}${N0closest(C)}${turn(k)}</div>`;
     const lead = A.find(a => a.image) || A[0], rest = A.filter(a => a !== lead);
     const left = rest.slice(0, 3), right = rest.slice(3, 6), thumbs = rest.slice(6, 10);
     const n = a => `<a class="gx-n" href="${E(a.link)}" target="_blank" rel="noopener"><h4>${E(a.headline)}</h4>${a.description ? `<p>${E(a.description)}</p>` : ''}<small>${E(a.source || 'ESPN')} · ${typeof timeAgo === 'function' ? E(timeAgo(a.published)) : ''}</small></a>${labAbout(C, a.headline + ' ' + (a.description || ''))}`;
@@ -56995,6 +57071,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
         <div><div class="gx-label">Elsewhere</div>${right.map(n).join('')}</div>
       </div>
       ${labPower(C)}
+      ${N0closest(C)}
       <div class="gx-cap" style="color:var(--gx-dim);margin-top:8px">Headlines and photos: ESPN. Each story opens on ESPN. ${refs('news')}</div>
       ${turn(k)}
     </div>`;
@@ -57016,6 +57093,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
       <div class="gx-intro">The newest episodes from the league's big podcasts. Episodes that mention <b>last night's teams or standouts</b> are tagged and listed first. Episode list: Apple Podcasts.</div>
       ${body}
       ${labTalk(C)}
+      ${C.N.hot[0] ? vizGame(C.R.find(x => x.g.id === C.N.hot[0].g.id), 'box', false, `The game ${E(C.N.hot[0].name)} took over`) : ''}
       <div class="gx-srcs">Episodes ${refs('pods')}</div>
       ${turn(k)}
     </div>`;
@@ -57041,6 +57119,7 @@ html[data-design="classic"][data-theme="red"] #view-gazette{ --gx-b-ink:#1a1200;
         <div><h3 class="gx-col-h">From the <i>Lab</i> desk</h3><div class="gx-by">Analysis <span>· worked out from the night's play-by-play</span></div>
           ${col.map((x, i) => `<p class="gx-p ${i ? '' : 'gx-drop'}">${E(x)}</p>`).join('')}</div>
       </div>
+      ${vizLeague(C)}
       ${labNumbers(C)}
       <div class="gx-srcs">Leaders ${refs('box')} Play types and runs ${refs('pbp')} Calc = worked out by the Lab ${refs('method')}</div>
       ${turn(k)}
@@ -58142,10 +58221,10 @@ html[data-theme="reactor"] #homeScreen .appbar > .scoreboard.rx-bug .tick{ font-
       pal = light ? { rest:[mul(c, .8), mul(c, .95), mixc(c, ink, .55)], hov:[[.80,.34,.05], [.05,.38,.50], [.20,.16,.10]], gold:mul(g, .85) }
                   : { rest:[mul(c, .62), mul(c, .5), mixc(c, ink, .16)], hov:[[.95,.44,.14], [.12,.5,.64], [.72,.67,.56]], gold:g }; };
 
-    let R = 120, W = 0, H = 0, D = 1, cur = 0, mt = 1, bl = 1, hv = P.own ? 0 : 1, hov = false, yaw = 0, pitch = .1, vel = 0, drag = null, moved = 0, sc = 1, bt = -1, onHit = null, T = 0, oa = 0, last = 0, gl0 = 3, seq = 0;
-    const calm = () => cfg.motion !== 'on', lerp = (a, b, k) => a + (b - a)*k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    let posed = false, R = 120, W = 0, H = 0, D = 1, cur = 0, mt = 1, bl = 1, hv = P.own ? 0 : 1, hov = false, yaw = 0, pitch = .1, vel = 0, drag = null, moved = 0, sc = 1, bt = -1, onHit = null, T = 0, oa = 0, last = 0, gl0 = 3, seq = 0;
+    const calm = () => { let v = null; try{ v = localStorage.getItem('ct:pref-holo'); }catch(e){} return v === 'off' || (v !== 'on' && reduce); }, busy = () => bt >= 0 || mt < 1 || !!onHit, lerp = (a, b, k) => a + (b - a)*k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const sci = () => deck && deck.querySelector('.rx-sci-wrap');
-    function look(i){ if(i === cur) return; cur = i; const my = ++seq, s = sci(); if(s) s.classList.toggle('away', !!i); halo.classList.toggle('away', !!i);
+    function look(i){ if(i === cur) return; cur = i; posed = true; const my = ++seq, s = sci(); if(s) s.classList.toggle('away', !!i); halo.classList.toggle('away', !!i);
       const swap = () => { put(A, shape); shape = S[cur].make(); put(B, shape); mt = calm() ? 1 : 0; };
       const go = () => { if(my !== seq) return; if(calm()){ swap(); kick(); return; } onHit = swap; if(bt < 0 || bt > .5) bt = 0; kick(); };
       const f = i === 2 ? ["190px 'CT Frak'", 'The Gazette'] : i === 6 || i >= 9 ? ["900 80px 'CT Archivo'", '82C'] : null;
@@ -58163,7 +58242,7 @@ html[data-theme="reactor"] #homeScreen .appbar > .scoreboard.rx-bug .tick{ font-
       if(!pal || now - palAt > 900){ palAt = now; readPal(); }
       oa = (oa + d*1.7*P.speed) % 6.28319; mt = moving ? Math.min(1, mt + d/1.1) : 1; bl = lerp(bl, cur ? 0 : 1, k); hv = lerp(hv, (hov && !cur) || !P.own ? 1 : 0, k); halo.classList.toggle('bare', !P.own); halo.classList.toggle('hot', hov); sc = lerp(sc, s.z, k); vel *= Math.exp(-d*2.2);
       if(!drag && moving){ if(s.sway){ const c = Math.round(yaw/6.2832)*6.2832 + Math.sin(T*(cur ? .6 : .5*P.spin))*s.sway; yaw = lerp(yaw + vel*d, c, 1 - Math.exp(-d*3)); pitch = lerp(pitch, cur === 3 ? .02 : cur ? .1 : .1 + Math.sin(T*.31)*.12, 1 - Math.exp(-d*2.5)); } else { yaw += (s.spin*P.spin + vel)*d; pitch = lerp(pitch, .16, 1 - Math.exp(-d)); } }
-      else if(!moving && s.sway){ yaw = Math.round(yaw/6.2832)*6.2832; pitch = .05; }
+      else if(!moving && s.sway && !posed){ yaw = Math.round(yaw/6.2832)*6.2832; pitch = .05; }
       let oy = 0, qx = 1, qy = 1; if(bt >= 0){ bt += d/.62; const dr = R*.2; if(bt < .5) oy = dr*Math.pow(bt/.5, 2); else if(bt < .62){ const q = Math.sin((bt - .5)/.12*3.1416); oy = dr + R*.08*q; qx = 1 + .12*q; qy = 1 - .18*q; if(onHit && bt > .55){ onHit(); onHit = null; } } else oy = dr*Math.pow(1 - clamp((bt - .62)/.38, 0, 1), 2); if(bt >= 1 || !moving){ bt = -1; if(onHit){ onHit(); onHit = null; } } }
       gl0 -= d; if(gl0 < -.14) gl0 = 3.5 + R0()*5; const glitch = gl0 < 0 && !hov && !cur && P.scan > 0, q = R*sc;
       gl.viewport(0, 0, gc.width, gc.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.blendFunc(gl.ONE, light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
@@ -58177,7 +58256,7 @@ html[data-theme="reactor"] #homeScreen .appbar > .scoreboard.rx-bug .tick{ font-
     // one test frame: if nothing lit up, use the drawn atom instead
     size(400); frame(0, false); const tc = document.createElement('canvas'); tc.width = 84; tc.height = 66; const tx = tc.getContext('2d', { willReadFrequently:true }); tx.drawImage(gc, 0, 0, 84, 66);
     if(!tx.getImageData(0, 0, 84, 66).data.some((v, i) => i % 4 === 3 && v > 24)) return giveUp();
-    return { frame, P, look, size, repaint(){ palAt = -1e9; }, set(k, v){ P[k] = v; try{ localStorage.setItem('ct:rx-atom', JSON.stringify(P)); }catch(e){} }, reset(){ Object.assign(P, RXA_DEF); try{ localStorage.removeItem('ct:rx-atom'); }catch(e){} } };
+    return { frame, busy, P, look, size, repaint(){ palAt = -1e9; }, set(k, v){ P[k] = v; try{ localStorage.setItem('ct:rx-atom', JSON.stringify(P)); }catch(e){} }, reset(){ Object.assign(P, RXA_DEF); try{ localStorage.removeItem('ct:rx-atom'); }catch(e){} } };
   }
 
   function makeAtom(host){
@@ -58690,10 +58769,10 @@ html[data-theme="reactor"] .ct-atom svg{ filter:url(#rxLogoTint) brightness(1.05
     const p = hot || all[passI], q = p.getPointAtLength(p.getTotalLength()*Math.pow(u, .85)); g.style.visibility = 'visible';
     g.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)}) rotate(${(passT*420).toFixed(0)}) scale(${(Math.min(1, u*8, (1 - u)*10)*(hot ? 1.3 : 1)).toFixed(2)})`);
   }
-  function draw(t, moving){ if(!stage || !stage.clientWidth) return; drawPass(t, moving); if(t - lastBg > 32 || !moving){ lastBg = t; drawBg(t); } atom.frame(t, moving && cfg.motion === 'on');
+  function draw(t, moving){ if(!stage || !stage.clientWidth) return; drawPass(t, moving); if(t - lastBg > 32 || !moving){ lastBg = t; drawBg(t); } atom.frame(t, moving && (cfg.motion === 'on' || !!(atom.busy && atom.busy())));
     ax += (tx - ax) * .08; ay += (ty - ay) * .08; world.style.setProperty('--rx-ax', ax.toFixed(2) + 'deg'); world.style.setProperty('--rx-ay', ay.toFixed(2) + 'deg'); }
   function loop(t){ raf = 0; if(!active()) return;
-    const moving = cfg.motion === 'on' || Math.abs(tx - ax) > .02 || Math.abs(ty - ay) > .02;
+    const moving = cfg.motion === 'on' || !!(atom.busy && atom.busy()) || Math.abs(tx - ax) > .02 || Math.abs(ty - ay) > .02;
     draw(t, true);
     if(moving) raf = requestAnimationFrame(loop); }
   function kick(force){ if(!deck) return; if(!active()) return; if(force === true) layout(); if(!raf) raf = requestAnimationFrame(loop); }
@@ -60019,11 +60098,11 @@ html[data-mode="light"] #homeScreen .ct-help .tag.win{ color:#15703a; } html[dat
 <script>
 /* two display switches: light sliding across cards, and tiles that flip. Both live in Settings and beside the things they change. */
 (function(){
-  const root = document.documentElement, get = k => { try{ return localStorage.getItem('ct:pref-' + k) === 'off' ? 'off' : 'on'; }catch(e){ return 'on'; } };
-  const paint = () => ['shine', 'flip'].forEach(k => { const v = get(k); root.setAttribute('data-' + k, v); document.querySelectorAll(`[data-pref="${k}"] button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); document.querySelectorAll(`.ct-sw[data-k="${k}"]`).forEach(b => { b.setAttribute('aria-checked', String(v === 'on')); }); });
+  const root = document.documentElement, get = k => { try{ const v = localStorage.getItem('ct:pref-' + k); return v === 'off' || (k === 'holo' && v !== 'on' && matchMedia('(prefers-reduced-motion:reduce)').matches) ? 'off' : 'on'; }catch(e){ return 'on'; } };
+  const paint = () => ['shine', 'flip', 'buzz', 'hoop', 'holo'].forEach(k => { const v = get(k); root.setAttribute('data-' + k, v); document.querySelectorAll(`[data-pref="${k}"] button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); document.querySelectorAll(`.ct-sw[data-k="${k}"]`).forEach(b => { b.setAttribute('aria-checked', String(v === 'on')); }); });
   const set = (k, v) => { try{ localStorage.setItem('ct:pref-' + k, v); }catch(e){} paint(); dispatchEvent(new Event('ct:' + k)); };
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-pref] button[data-v]'); if(b) set(b.closest('[data-pref]').dataset.pref, b.dataset.v); });
-  [['view-wyr', 'shine', 'Reflections'], ['view-kbcut', 'shine', 'Reflections'], ['view-takes', 'shine', 'Reflections'], ['view-lab-hub', 'flip', 'Flip'], ['view-challenges-hub', 'flip', 'Flip']].forEach(([id, k, t]) => {
+  [['view-wyr', 'shine', 'Reflections'], ['view-kbcut', 'shine', 'Reflections'], ['view-takes', 'shine', 'Reflections'], ['view-lab-hub', 'flip', 'Flip'], ['view-challenges-hub', 'flip', 'Flip'], ['view-shotclock', 'buzz', 'Buzzer'], ['view-shotclock', 'hoop', 'Hoop']].forEach(([id, k, t]) => {
     const h = document.querySelector('#' + id + ' > .subheader'); if(!h) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'ct-sw'; b.dataset.k = k; b.setAttribute('role', 'switch'); b.innerHTML = `<span data-s="${k === 'shine' ? 'Shine' : t}">${t}</span><i aria-hidden="true"></i>`; b.addEventListener('click', () => set(k, get(k) === 'on' ? 'off' : 'on')); h.insertBefore(b, h.querySelector('.ct-q')); });
   paint(); setTimeout(() => dispatchEvent(new Event('ct:flip')), 60);
 })();
@@ -61297,5 +61376,24 @@ raf(frame);
   if(window.__ctIntroPending){ window.__ctIntroPending = 0; play(); } else root.classList.remove('ct-intro-wait');
 })();
 </script>
+<style id="ct-gzviz-css">
+#view-gazette{ --gx-mk:#35CFF0; --gx-ms:#FF7A4A; } html[data-mode="light"] #view-gazette{ --gx-mk:#0A7C9C; --gx-ms:#C9400F; }
+.gx-viz figure{ margin:0; min-width:0; } .gx-court{ display:block; width:100%; height:auto; background:color-mix(in srgb, var(--gx-ink) 4%, transparent); } .gx-court .ct{ fill:none; stroke:color-mix(in srgb, var(--gx-ink) 42%, transparent); stroke-width:2; }
+:is(.gx-court, .gx-key) .mk{ fill:var(--gx-mk); stroke:var(--gx-paper); stroke-width:1.4; } :is(.gx-court, .gx-key) .ms{ fill:none; stroke:var(--gx-ms); stroke-width:2.6; stroke-linecap:round; opacity:.88; } .gx-sf.sm .ms{ stroke-width:4; } .gx-court .hi{ fill:var(--gx-mk); } .gx-court .lo{ fill:var(--gx-ms); opacity:.8; }
+.gx-sf{ font-family:var(--gx-sans); color:var(--gx-ink); margin:0; } .gx-sf figcaption{ display:flex; justify-content:space-between; gap:10px; align-items:baseline; margin:0 0 6px; font-size:14px; } .gx-sf figcaption b{ font-weight:800; } .gx-sf figcaption span{ font-variant-numeric:tabular-nums; } .gx-sf .zs{ display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:7px; font-size:13px; color:var(--gx-dim); } .gx-sf .zs b{ color:var(--gx-ink); font-variant-numeric:tabular-nums; } .gx-sf small{ display:block; margin-top:4px; font-size:12px; color:var(--gx-dim); }
+.gx-card .gx-sf, .gx-card .gx-subs{ margin-top:12px; } .gx-card .gx-sf .zs{ font-size:12px; gap:2px 10px; }
+.gx-key{ display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font:600 13px var(--gx-sans); color:var(--gx-ink); } .gx-key span{ display:inline-flex; align-items:center; gap:6px; } .gx-key svg{ width:16px; height:16px; } .gx-key i{ width:13px; height:13px; clip-path:polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); } .gx-key .hi{ background:var(--gx-mk); } .gx-key .lo{ background:var(--gx-ms); } .gx-court .av{ fill:color-mix(in srgb, var(--gx-ink) 55%, var(--gx-paper)); } .gx-key .av{ background:color-mix(in srgb, var(--gx-ink) 55%, var(--gx-paper)); }
+.gx-lab .gx-note{ margin:10px 0; font-size:13px; color:var(--gx-dim); }
+.gx-seg{ display:flex; width:fit-content; max-width:100%; margin:0 0 14px; border:1px solid var(--gx-ink); } .gx-seg button{ min-height:40px; padding:0 16px; border:0; border-left:1px solid var(--gx-hair); background:none; color:var(--gx-ink); font:700 13.5px/1.1 var(--gx-sans); cursor:pointer; } .gx-seg button:first-child{ border-left:0; } .gx-seg button[aria-pressed="true"]{ background:var(--gx-ink); color:var(--gx-paper); } .gx-seg button:disabled{ opacity:.4; cursor:default; } .gx-seg button:focus-visible{ outline:3px solid var(--gx-a); outline-offset:2px; }
+.gx-subs{ font:500 12.5px var(--gx-sans); color:var(--gx-ink); font-variant-numeric:tabular-nums; } .gx-subs figcaption, .gx-subs .row{ display:grid; grid-template-columns:104px minmax(0, 1fr) 26px 32px; gap:8px; align-items:center; } .gx-subs figcaption b{ grid-column:1/3; font-size:14px; font-weight:800; } .gx-subs figcaption span{ text-align:right; font-size:12px; color:var(--gx-dim); }
+.gx-subs .row{ min-height:23px; } .gx-subs .row > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; } .gx-subs .row > b{ text-align:right; font-weight:600; } .gx-subs .tr{ position:relative; height:15px; background:color-mix(in srgb, var(--gx-ink) 7%, transparent); } .gx-subs .tr i{ position:absolute; top:0; bottom:0; background:var(--gx-mk); box-shadow:inset -1px 0 0 var(--gx-paper); } .gx-subs .bn .tr i{ background:color-mix(in srgb, var(--gx-mk) 58%, var(--gx-paper)); } .gx-subs .tr i.inf{ background:repeating-linear-gradient(115deg, var(--gx-mk) 0 4px, transparent 4px 7px); } .gx-subs .tr u{ position:absolute; z-index:1; top:-4px; bottom:-4px; width:1px; background:color-mix(in srgb, var(--gx-ink) 45%, transparent); }
+.gx-subs .hd{ min-height:18px; } .gx-subs .hd .tr{ background:none; } .gx-subs .hd em{ position:absolute; text-align:center; font-style:normal; font-size:11.5px; color:var(--gx-dim); } .gx-subs .cut{ margin-top:5px; padding-top:5px; border-top:1px solid var(--gx-hair); } .gx-subs.one .row, .gx-subs.one figcaption{ display:block; } .gx-subs.one figcaption{ display:flex; justify-content:space-between; margin-bottom:6px; }
+.gx-bxs{ min-width:0; } .gx-bxs table{ table-layout:auto; } .gx-lab .gx-bxs :is(th, td){ padding:5px 4px 5px 0; white-space:nowrap; }
+@container (max-width:560px){ .gx-seg{ width:100%; } .gx-seg button{ flex:1; padding:0 4px; } .gx-lab2{ grid-template-columns:minmax(0, 1fr) !important; } .gx-lab .gx-bxs table{ font-size:12px; } .gx-lab .gx-bxs :is(th, td){ padding-right:0; padding-left:5px; } .gx-lab .gx-bxs :is(th:first-child){ padding-left:0; max-width:104px; overflow:hidden; text-overflow:ellipsis; } .gx-subs figcaption, .gx-subs .row{ grid-template-columns:92px minmax(0, 1fr) 22px 30px; gap:6px; } }
+/* Shot Clock without the hoop: just the two initials */
+html[data-hoop="off"] #homeScreen#homeScreen .sch-net{ display:none; } html[data-hoop="off"] #homeScreen#homeScreen .sch-hoop{ padding-bottom:0; } html[data-hoop="off"] #homeScreen#homeScreen .sch .sch-bd{ padding-bottom:14px; }
+#homeScreen#homeScreen#homeScreen #view-shotclock > .subheader > h2{ flex:1 1 0; min-width:0; } #homeScreen#homeScreen#homeScreen #view-shotclock > .subheader > .ct-sw{ order:2; margin:0; } #homeScreen#homeScreen#homeScreen #view-shotclock > .subheader > :not(.back-btn):not(h2):not(.ct-sw){ order:3; margin-left:0; }
+@media (max-width:600px){ #homeScreen#homeScreen#homeScreen #view-shotclock > .subheader{ flex-wrap:wrap !important; } #homeScreen#homeScreen#homeScreen #view-shotclock > .subheader > h2{ flex:1 0 calc(100% - 110px); font-size:18px !important; } #homeScreen#homeScreen#homeScreen #view-shotclock > .subheader > :not(.back-btn):not(h2):not(.ct-sw){ order:1; } #homeScreen#homeScreen#homeScreen #view-shotclock > .subheader > .ct-sw{ flex:1 1 40%; justify-content:space-between; } }
+</style>
 </body>
 </html>

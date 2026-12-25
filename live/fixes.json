@@ -1,0 +1,6 @@
+{
+  "updated": "2026-12-17",
+  "_help": "Roster corrections the live feeds miss. Each entry is applied once per saved league, to AI teams (and to yours only if Daily real-roster sync is set to 'Every team'). Examples: {\"name\":\"Jalen Green\",\"team\":\"NOP\"}  {\"name\":\"Some Player\",\"team\":\"FA\"}  {\"name\":\"New Signee\",\"team\":\"CHI\",\"pos\":\"G\",\"age\":22,\"sal\":1.3,\"yrs\":2}  {\"name\":\"Victor Wembanyama\",\"ovr\":97,\"pot\":99}  {\"name\":\"X\",\"out\":10}. Picks: {\"pick\":\"2029 1st NYK\",\"to\":\"NOP\"}",
+  "players": [],
+  "picks": []
+}

@@ -1,0 +1,62 @@
+name: GM rosters
+
+on:
+  schedule:
+    - cron: "17 10 * * *"
+    - cron: "47 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-data-writer-gm
+  cancel-in-progress: false
+
+jobs:
+  rosters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the roster snapshot
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          python "$GITHUB_WORKSPACE/scripts/gm_rosters.py"
+
+      - name: Build Stat Darts career totals
+        continue-on-error: true
+        run: |
+          git clone --depth 1 -q https://github.com/sumitrodatta/bball-reference-datasets "$RUNNER_TEMP/bbr"
+          python "$GITHUB_WORKSPACE/scripts/sd_careers.py" "$RUNNER_TEMP/bbr/Data/Player Totals.csv" "$RUNNER_TEMP/out"
+
+      - name: Publish to the live-data branch
+        run: |
+          git config user.name  "crunch-time-bot"
+          git config user.email "crunch-time-bot@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin live-data >/dev/null; then
+            git fetch --depth 1 origin live-data
+            git switch -C live-data FETCH_HEAD
+          else
+            git switch --orphan live-data
+            git rm -rf --quiet . || true
+          fi
+          mkdir -p live
+          cp "$RUNNER_TEMP/out/live/rosters.json" live/rosters.json
+          [ -f "$RUNNER_TEMP/out/live/careers.json" ] && cp "$RUNNER_TEMP/out/live/careers.json" live/careers.json
+          git add live/rosters.json live/careers.json 2>/dev/null || git add live/rosters.json
+          if git diff --cached --quiet; then echo "No roster changes."; exit 0; fi
+          git commit -m "GM rosters $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3 4 5; do
+            if git push origin HEAD:live-data; then exit 0; fi
+            sleep $((i * 5))
+            git fetch --depth 20 origin live-data && git rebase FETCH_HEAD || { git rebase --abort; git reset --soft FETCH_HEAD; git commit -m "GM rosters $(date -u +%Y-%m-%dT%H:%MZ)"; }
+          done
+          exit 1
